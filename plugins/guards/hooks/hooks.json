@@ -11,6 +11,15 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "Read|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/output-guard.mjs\""
+          }
+        ]
       }
     ],
     "PermissionRequest": [

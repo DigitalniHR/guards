@@ -99,6 +99,12 @@ try {
       } catch { /* not a repository, or no guarded checkout here: nothing to protect */ }
     }
     if (hit) {
+      // The same command blocked again: a retry wastes a turn (system#1067); say it plainly.
+      const { createHash } = await import('node:crypto'); const os = await import('node:os');
+      const mark = `${process.env.GUARDS_STATE_DIR || os.tmpdir()}/guards-blocked-${String(input.session_id || 'x').replace(/[^\w-]/g, '')}-${createHash('sha256').update(command).digest('hex').slice(0, 16)}`;
+      const again = fs.existsSync(mark);
+      try { fs.writeFileSync(mark, '1'); } catch { /* the message is the guard */ }
+      if (again) console.error('This exact command was blocked before in this session. STOP: take the safe way below or end the run with the state "Blocked"; never send it again.');
       console.error(`Blocked by Boss policy: ${hit[1]}. Safe way: ${hit[2]}. Do not retry the blocked command.`);
       process.exit(2);
     }
