@@ -13,6 +13,16 @@
         ]
       },
       {
+        "matcher": "mcp__claude-in-chrome__.*|mcp__Claude_Browser__.*|mcp__remote-devices__Claude_Browser__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/mail-guard.mjs\"",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "Read|Bash",
         "hooks": [
           {
