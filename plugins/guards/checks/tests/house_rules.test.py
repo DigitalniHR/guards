@@ -54,6 +54,12 @@ class R2(unittest.TestCase):
         self.assertEqual(len(found("app/rank.py", 'URL = "https://openrouter.ai/api/alpha/decisions"  # allow_fallbacks\n')), 1)
         self.assertEqual(len(found("app/client.py", 'BASE = "https://openrouter.ai/api/v1"  # allow_fallbacks\n')), 1)
 
+    def test_direct_provider_call_fails(self):
+        self.assertEqual(len(found("app/a.py", 'U = "https://api.anthropic.com/v1/messages"\n')), 1)
+        self.assertEqual(len(found("app/a.py", "import openai\n")), 1)
+        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/organizations/api_keys"\n'), [])
+        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/messages"  # R2: probe\n'), [])
+
     def test_a_cost_line_the_key_read_a_reason_and_a_test_pass(self):
         self.assertEqual(found("web/ui_audit.py", self.CALL + "cost_line.write(r.json(), model=m, key=k)\n"), [])
         self.assertEqual(found("core/web.py", 'KEY = "https://openrouter.ai/api/v1/key"\n'), [])

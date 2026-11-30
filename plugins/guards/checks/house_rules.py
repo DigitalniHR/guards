@@ -10,7 +10,7 @@ the failed item with a code, or write the reason why nothing is lost as a # comm
 
 R2 (one way to call OpenRouter: through a client that writes the cost line; system#660): a file that names a paid
 OpenRouter address (`openrouter.ai/api/...`, every path but the free key read `v1/key`) and names no cost line
-(COST_NAMES) fails: its calls leave spend that the cost auditor cannot explain. A line with the comment `R2: <reason>`
+(COST_NAMES) fails; so does a direct paid call to Anthropic, OpenAI or Google (system#1101): its calls leave spend that the cost auditor cannot explain. A line with the comment `R2: <reason>`
 is a read with no paid call. Fix: call the shared client of the unit, or write one cost line per paid answer.
 
 R7 (a Claude call stays on our Anthropic key; system#762): a file that names a paid OpenRouter address and has no provider
@@ -35,6 +35,7 @@ MARKERS = re.compile(r"\b(" + "|".join(MARKER_WORDS) + ")", re.I)
 SKIP_DIRS = {"archive", "legacy", "tmp", "vendor", "venv", ".venv", "node_modules"}
 BROAD = {"Exception", "BaseException"}
 PAID = re.compile(r"openrouter\.ai/api/(?!v1/key\b)")
+DIRECT = re.compile(r"api\.anthropic\.com/v1/messages|api\.openai\.com/v1/(chat/completions|responses|embeddings)|generativelanguage\.googleapis\.com\S*:(generate|embed)|(import|from) (anthropic|openai)\b")
 PIN_NAMES = re.compile(r"allow_fallbacks|pin_anthropic")
 COST_NAMES = re.compile(r"cost_line|model_cost|openrouter_client")
 
@@ -105,7 +106,7 @@ def own_calls(source):
     if COST_NAMES.search(source):
         return
     for number, line in enumerate(source.split("\n"), 1):
-        if PAID.search(line) and "R2:" not in line:
+        if (PAID.search(line) or DIRECT.search(line)) and "R2:" not in line:
             yield number
 
 
