@@ -27,13 +27,13 @@ test('direct publish ways are blocked', () => {
 
 test('the gate, drafts and reads pass', () => {
   for (const command of [
-    '.venv/bin/python3 .agents/skills/content-operations/publish-gate/gate.py publish sestria-blog 7 --approved a/APPROVED.md',
+    '.venv/bin/python3 .agents/skills/wordpress-publish/gate.py publish sestria-blog 7 --approved a/APPROVED.md',
     `curl -X POST ${API} -d status=draft`,
     `curl "${API}?status=publish&per_page=5"`,
     'ssh web "wp post list --post_status=publish"',
     'git commit -m "publish gate: status publish only through gate.py"',
   ]) assert.equal(run('Bash', { command }).status, 0, command);
-  assert.equal(publishHit('Write', { file_path: '/s/.agents/skills/content-operations/publish-gate/gate.py', content: `requests.post("${API}", json={"status": "publish"})` }), null);
+  assert.equal(publishHit('Write', { file_path: '/s/.agents/skills/wordpress-publish/gate.py', content: `requests.post("${API}", json={"status": "publish"})` }), null);
   assert.equal(publishHit('Write', { file_path: '/r/report.py', content: `requests.get("${API}", params={"status": "publish"})` }), null);
   assert.equal(publishHit('Edit', { file_path: '/w/seo.php', new_string: "'post_status' => 'publish'" }), null);
   assert.equal(publishHit('mcp__dhr-wordpress__create_post', { title: 'X', status: 'draft' }), null);

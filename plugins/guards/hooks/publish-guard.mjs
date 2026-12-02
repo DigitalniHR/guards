@@ -1,5 +1,5 @@
 // PreToolUse hook: a post goes live on our webs (Sestria blog, DHR blog) only through the publish gate of studio
-// (.agents/skills/content-operations/publish-gate/gate.py; Boss, 2 Dec 2026). It blocks (exit 2) a tool call that sets
+// (.agents/skills/wordpress-publish/gate.py; Boss, 2 Dec 2026). It blocks (exit 2) a tool call that sets
 // a WordPress post live by another way: a REST call or a WordPress client in Bash, wp-cli or SQL over SSH, a script
 // written with Write or Edit, a WordPress connector call, a Publish click in the browser. Any error blocks (fail closed).
 // The gate itself passes: its command line holds no status change, and its own files are exempt.
@@ -45,7 +45,7 @@ export function publishHit(tool, input = {}) {
   }
   if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit') {
     // The gate's own files, and server code (PHP, HTML) that only reads published posts, pass.
-    if (/content-operations\/publish-gate\/|\.(?:php|html?)$/.test(String(input.file_path || ''))) return null;
+    if (/skills\/wordpress-publish\/|\.(?:php|html?)$/.test(String(input.file_path || ''))) return null;
     const c = text(input.content ?? input.new_string ?? input.edits);
     if (CLI.test(c)) return 'a file with a wp-cli or SQL publish';
     if (WP.test(c) && writesLive(c)) return 'a script that sets a WordPress post live';
@@ -68,7 +68,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     const hit = publishHit(String(input.tool_name || ''), input.tool_input || {});
     if (hit) {
       console.error(`Blocked by Boss policy: ${hit}. A post goes live only through the publish gate: `
-        + 'studio .agents/skills/content-operations/publish-gate/gate.py publish <site> <post_id> --approved <file> (README there). Do not retry another way.');
+        + 'the studio skill wordpress-publish (.agents/skills/wordpress-publish/SKILL.md). Do not retry another way.');
       process.exit(2);
     }
   } catch (e) {
