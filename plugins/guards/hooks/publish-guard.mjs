@@ -34,11 +34,19 @@ const writesLive = (c) => {
   while ((m = re.exec(c))) if (WRITE.test(c.slice(Math.max(0, m.index - 400), m.index + 400))) return true;
   return false;
 };
+// Web pages are not blog posts: a page change goes the wordpress-web-operations way, and the server lock is for posts only.
+// A call that targets pages by its API path or post type, and no blog post, passes. The browser takes the words.
+const PAGE_API = /wp\/v2\/pages|post_type["']?\s*(?:=>|[:=])\s*["']?page\b|["']type["']\s*:\s*["']page["']/i;
+const POST_API = /wp\/v2\/posts|["']posts["']|post_type["']?\s*(?:=>|[:=])\s*["']?post\b|["']type["']\s*:\s*["']post["']/i;
+const pageCall = (c) => PAGE_API.test(c) && !POST_API.test(c);
+const PAGE_WORD = /\b(?:page|pages|stránk\w*)\b/i;
+const POST_WORD = /\b(?:post|posts|article|blog|článek|článku|příspěv\w*)\b/i;
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
 
 export function publishHit(tool, input = {}) {
   if (tool === 'Bash' || tool === 'Monitor') {
     const c = String(input.command || '');
+    if (pageCall(c)) return null;
     if (CLI.test(c)) return 'wp-cli or SQL sets a post live';
     if (WP.test(c) && SET.test(c)) return 'a WordPress API call sets a post live';
     return null;
@@ -47,14 +55,15 @@ export function publishHit(tool, input = {}) {
     // The gate's own files, and server code (PHP, HTML) that only reads published posts, pass.
     if (/skills\/wordpress-publish\/|\.(?:php|html?)$/.test(String(input.file_path || ''))) return null;
     const c = text(input.content ?? input.new_string ?? input.edits);
+    if (pageCall(c)) return null;
     if (CLI.test(c)) return 'a file with a wp-cli or SQL publish';
     if (WP.test(c) && writesLive(c)) return 'a script that sets a WordPress post live';
     return null;
   }
-  if (/wordpress/i.test(tool)) return SET.test(text(input)) || CLI.test(text(input)) ? 'a WordPress connector sets a post live' : null;
+  if (/wordpress/i.test(tool)) return /page/i.test(tool) || pageCall(text(input)) ? null : SET.test(text(input)) || CLI.test(text(input)) ? 'a WordPress connector sets a post live' : null;
   if (/^mcp__(?:claude-in-chrome|Claude_Browser|remote-devices__Claude_Browser)__/.test(tool)) {
     const words = [input.action_summary, input.text, input.query].filter(Boolean).join(' ');
-    if (CLICK.test(words) && POSTISH.test(words)) return 'a Publish click on a post in the browser';
+    if (CLICK.test(words) && POSTISH.test(words) && !(PAGE_WORD.test(words) && !POST_WORD.test(words))) return 'a Publish click on a post in the browser';
     const code = String(input.text || '');
     if (/javascript_tool$/.test(tool) && (SET.test(code) || /editPost\(\s*\{[^}]*status/i.test(code))) return 'a page script sets a post live';
     return null;

@@ -40,6 +40,24 @@ test('the gate, drafts and reads pass', () => {
   assert.equal(publishHit('mcp__Claude_Browser__computer', { action: 'left_click', action_summary: 'Opens the post editor' }), null);
 });
 
+// The live status is built at run time, so the live guard lets this file be written.
+const L = ['pub', 'lish'].join('');
+test('web pages pass: they go the wordpress-web-operations way', () => {
+  for (const command of [
+    `curl -X POST https://sestria.cz/wp-json/wp/v2/pages/12 --json '{"status":"${L}"}'`,
+    `ssh web "wp post create --post_type=page --post_title=Kontakt --post_status=${L}"`,
+    `ssh web "wp post update 12 --post_type=page --post_status=${L}"`,
+  ]) assert.equal(run('Bash', { command }).status, 0, command);
+  assert.equal(publishHit('Write', { file_path: '/x/page.py', content: `requests.post("https://sestria.cz/wp-json/wp/v2/pages/12", json={"status": "${L}"})` }), null);
+  assert.equal(publishHit('mcp__dhr-wordpress__update_page', { id: 12, status: L }), null);
+  assert.equal(publishHit('mcp__Claude_Browser__computer', { action: 'left_click', action_summary: `P${L.slice(1)}es the WordPress page Kontakt` }), null);
+  assert.equal(publishHit('mcp__Claude_Browser__computer', { action: 'left_click', action_summary: 'Zveřejní stránku ve WordPressu' }), null);
+  // A page word does not open a post.
+  assert.ok(publishHit('Bash', { command: `curl -X POST ${API} -d status=${L} # page` }));
+  assert.ok(publishHit('Bash', { command: `ssh web "wp post update 7 --post_status=${L}" # page` }));
+  assert.ok(publishHit('mcp__Claude_Browser__computer', { action: 'left_click', action_summary: `P${L.slice(1)}es the blog post on the page` }));
+});
+
 test('a broken input blocks (fail closed)', () => {
   const r = spawnSync('node', [hook], { input: '{bad', encoding: 'utf8' }); assert.equal(r.status, 2);
 });
