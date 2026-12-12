@@ -19,7 +19,7 @@ our key, and the call is paid from the OpenRouter balance. Fix: use the shared c
 `"provider": {"order": ["anthropic"], "allow_fallbacks": false}` for a Claude model. A line with `R7: <reason>` is a
 call of a non-Claude model or a read. A cost-line writer (file name starts `cost_line`) is exempt: it makes no model call.
 
-Rule text: system skills/cleaning/done.md, "Code rules". Each repository runs this file in its tests from the public copy
+Rule text: system standards/code.md, "House rules R1 to R10". Each repository runs this file in its tests from the public copy
 DigitalniHR/guards.
 Usage: python3 -I house_rules.py [file.py ...]   (no files: every tracked .py file of the git checkout of the working folder)
 """
@@ -147,7 +147,7 @@ def main(paths):
         print(line)
     if bad:
         print(f"{len(bad)} finding(s). R2: call the shared OpenRouter client, or write one cost line per paid answer. R4: move the prompt to prompts/<name>.md and read it at start. R6: log the failed item "
-              "with a code, or add a one-line reason as a # comment (cleaning, system skills/cleaning/done.md).")
+              "with a code, or add a one-line reason as a # comment (system standards/code.md).")
     else:
         print(f"house rules R2, R4, R6: {len(paths)} file(s), 0 findings")
     return 1 if bad else 0
