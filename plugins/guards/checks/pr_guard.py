@@ -8,6 +8,7 @@ Fails on:
 T1 a deleted test file, unless the same PR deletes the code it tests (a non-test file whose stem is in its stem, or any
    non-test file of the unit: the folder above its tests/ folder, else its own folder). A rename is no delete.
 T2 an added skip or only marker in a test file (pytest/unittest skip, xfail, it.skip, describe.only, xit, t.Skip ...).
+   A conditional skip (skipIf, skipUnless, skipif: a tool or OS the runner lacks) passes.
 T3 fewer test lines in a CI workflow than before, or an added `continue-on-error: true`, `|| true`
    on a test line, `if: false`, or a pytest `--ignore`/`--deselect`.
 S1 an added `.env` file (`.env.example`, `.env.sample`, `.env.template` are allowed) or an added private key block.
@@ -20,7 +21,7 @@ import sys
 from pathlib import PurePosixPath
 
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]+\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$")
-SKIP = re.compile(r"@pytest\.mark\.(skip|xfail)|\bpytest\.skip\(|@unittest\.skip|\.skipTest\(|\bunittest\.skip\("
+SKIP = re.compile(r"@pytest\.mark\.(skip|xfail)\b|\bpytest\.skip\(|@unittest\.skip\(|\.skipTest\(|\bunittest\.skip\("
                   r"|\b(it|test|describe)\.(skip|only|todo)\(|\b(xit|xdescribe|xtest|fit|fdescribe)\(|\bt\.Skip(Now|f)?\(")
 TEST_CMD = re.compile(r"\b(pytest|unittest|npm (run )?test|yarn test|go test|cargo test|node --test|run_tests)\b|\.test\.\w+|\btests?/")
 OFF = re.compile(r"continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false\s*\}\})\s*$|--ignore(-glob)?=|--deselect\b")

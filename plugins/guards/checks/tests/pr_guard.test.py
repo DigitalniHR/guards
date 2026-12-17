@@ -33,6 +33,10 @@ class T2(unittest.TestCase):
             line = a + b
             self.assertEqual(codes(added={"tests/test_a.py": [line]}), ["T2"], line)
 
+    def test_conditional_skip_passes(self):
+        for a, b in [("@unittest.", "skipUnless(shutil.which('php'), 'no php')"), ("@pytest.mark.", "skipif(sys.platform == 'win32', reason='x')")]:
+            self.assertEqual(codes(added={"tests/test_a.py": [a + b]}), [], a + b)
+
     def test_skip_in_code_file_passes(self):
         self.assertEqual(codes(added={"bin/run.py": ["if args.skip(): pass"]}), [])
 
