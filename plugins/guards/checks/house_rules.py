@@ -1,4 +1,4 @@
-"""The code rules of skill cleaning that a check before the merge holds, one copy for every repository (system#699).
+"""The code rules that a check before the merge holds, one copy for every repository (system#699).
 
 R4 (prompt text lives in a .md file, never in a .py file; studio#154): a string literal of a tracked .py file fails when
 it is long (MIN_CHARS or more; adjacent literals and the text parts of an f-string count as one) and reads like a model
