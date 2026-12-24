@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pr_guard  # noqa: E402
 
 
-def codes(status=(), added=None, removed=None):
-    return [f.split()[0] for f in pr_guard.check(list(status), added or {}, removed or {})]
+def codes(status=(), added=None, removed=None, left=()):
+    return [f.split()[0] for f in pr_guard.check(list(status), added or {}, removed or {}, left)]
 
 
 class T1(unittest.TestCase):
@@ -57,6 +57,35 @@ class T3(unittest.TestCase):
     def test_moved_test_step_passes(self):
         line = "        run: python3 -m pytest skills"
         self.assertEqual(codes(added={self.W: [line]}, removed={self.W: [line]}), [])
+
+
+class T3WithCode(unittest.TestCase):
+    W = ".github/workflows/tests.yml"
+    JOB = ["  pages-tests:", "    steps:", "      - name: cases", "        working-directory: pages",
+           "        run: |", "          npm test", "          npm run test:detail"]
+    GONE = [("D", "pages/src/a.ts"), ("D", "pages/tests/a.test.ts")]
+
+    def test_step_removed_with_its_folder_passes(self):
+        self.assertEqual(codes(self.GONE, removed={self.W: self.JOB}, left=["engine/b.py"]), [])
+        line = "        run: cd pages && npm test"
+        self.assertEqual(codes(self.GONE, removed={self.W: [line]}), [])
+
+    def test_step_removed_and_code_stays_fails(self):
+        self.assertEqual(codes(removed={self.W: self.JOB}), ["T3"])
+        self.assertEqual(codes(self.GONE, removed={self.W: self.JOB}, left=["pages/src/b.ts"]), ["T3"])
+        self.assertIn("T3", codes([("D", "pages/tests/a.test.ts")], removed={self.W: self.JOB}, left=["pages/src/a.ts"]))
+
+    def test_named_paths(self):
+        line = "        run: python3 bin/tests/sync.test.py"
+        self.assertEqual(codes([("D", "bin/tests/sync.test.py"), ("D", "bin/sync.py")], removed={self.W: [line]}), [])
+        self.assertEqual(codes(removed={self.W: [line]}, left=["bin/sync.py"]), ["T3"])
+        line = "        run: pytest skills/x skills/y"
+        self.assertEqual(codes([("D", "skills/x/a.py")], removed={self.W: [line]}, left=["skills/y/b.py"]), ["T3"])
+
+    def test_other_step_is_not_excused(self):
+        root = "      - run: npm test"
+        for other in (self.JOB, [pr_guard.HUNK] + self.JOB[3:4]):
+            self.assertEqual(codes(self.GONE, removed={self.W: [root] + other}), ["T3"])
 
 
 class S1(unittest.TestCase):
