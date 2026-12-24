@@ -1,0 +1,9 @@
+# The one linter setting of DigitalniHR (system#1681). The original is plugins/guards/checks/ruff.toml of DigitalniHR/system;
+# every repository holds an equal copy at its root. CI (lint_changed.py) fails a pull request that adds a finding.
+line-length = 120
+
+[lint]
+select = ["F401", "F841", "E501", "C901"]
+
+[lint.mccabe]
+max-complexity = 15
