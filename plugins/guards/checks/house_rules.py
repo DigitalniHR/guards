@@ -8,16 +8,17 @@ R6 (no silent except; studio#155, dhr#822): a broad `except` (bare, `Exception`,
 `pass`, `continue`, `break`, `...` or a bare `return`/`return <constant>`, with no comment in the handler lines. Fix: log
 the failed item with a code, or write the reason why nothing is lost as a # comment.
 
-R2 (one way to call OpenRouter: through a client that writes the cost line; system#660): a file that names a paid
-OpenRouter address (`openrouter.ai/api/...`, every path but the free key read `v1/key`) and names no cost line
-(COST_NAMES) fails; so does a direct paid call to Anthropic, OpenAI or Google (system#1101): its calls leave spend that the cost auditor cannot explain. A line with the comment `R2: <reason>`
-is a read with no paid call. Fix: call the shared client of the unit, or write one cost line per paid answer.
+R2 (one way to pay for a model: through OpenRouter, with the name of the service; system#1101): a file that names a paid
+OpenRouter address (`openrouter.ai/api/...`, every path but the free key read `v1/key`) and does not send `app_headers`
+(NAMED) fails; so does a direct paid call to Anthropic, OpenAI or Google. The cost report reads the spend of a service
+from OpenRouter by that name, so such a call leaves spend with no owner. A line with the comment `R2: <reason>` is a
+read with no paid call. Fix: call the shared client of the unit.
 
 R7 (a Claude call stays on our Anthropic key; system#762): a file that names a paid OpenRouter address and has no provider
 pin (`allow_fallbacks` or `pin_anthropic`) fails: OpenRouter then routes a Claude call to Vertex or Azure, which never use
 our key, and the call is paid from the OpenRouter balance. Fix: use the shared client with `pin_anthropic`, or set
 `"provider": {"order": ["anthropic"], "allow_fallbacks": false}` for a Claude model. A line with `R7: <reason>` is a
-call of a non-Claude model or a read. A cost-line writer (file name starts `cost_line`) is exempt: it makes no model call.
+call of a non-Claude model or a read.
 
 Rule text: system standards/code.md, "House rules R1 to R10". Each repository runs this file in its tests from the public copy
 DigitalniHR/guards.
@@ -37,7 +38,7 @@ BROAD = {"Exception", "BaseException"}
 PAID = re.compile(r"openrouter\.ai/api/(?!v1/key\b)")
 DIRECT = re.compile(r"api\.anthropic\.com/v1/messages|api\.openai\.com/v1/(chat/completions|responses|embeddings)|generativelanguage\.googleapis\.com\S*:(generate|embed)|(import|from) (anthropic|openai)\b")
 PIN_NAMES = re.compile(r"allow_fallbacks|pin_anthropic")
-COST_NAMES = re.compile(r"cost_line|model_cost|openrouter_client")
+NAMED = re.compile(r"app_headers|openrouter_client|cost_line")  # cost_line: until all repositories send the name
 
 
 def skipped(path):
@@ -101,18 +102,17 @@ def silent_excepts(tree, lines):
                 yield n.lineno
 
 
-def own_calls(source):
-    """R2: the line of each paid OpenRouter address in a file that names no cost line."""
-    if COST_NAMES.search(source):
-        return
+def unnamed_calls(source):
+    """R2: the line of each paid call past OpenRouter, or through it with no service name."""
+    named = NAMED.search(source)
     for number, line in enumerate(source.split("\n"), 1):
-        if (PAID.search(line) or DIRECT.search(line)) and "R2:" not in line:
+        if (DIRECT.search(line) or not named and PAID.search(line)) and "R2:" not in line:
             yield number
 
 
-def unpinned_calls(path, source):
+def unpinned_calls(source):
     """R7: the line of each paid OpenRouter address in a file with no provider pin."""
-    if PIN_NAMES.search(source) or path.rsplit("/", 1)[-1].startswith("cost_line"):
+    if PIN_NAMES.search(source):
         return
     for number, line in enumerate(source.split("\n"), 1):
         if PAID.search(line) and "R7:" not in line and "R2:" not in line:
@@ -125,9 +125,9 @@ def findings(path, source):
     if not test_file(path):
         for line, head in prompts(tree):
             yield f"{path}:{line}: R4 prompt text in a script: {head!r}"
-        for line in own_calls(source):
-            yield f"{path}:{line}: R2 own OpenRouter call with no cost line"
-        for line in unpinned_calls(path, source):
+        for line in unnamed_calls(source):
+            yield f"{path}:{line}: R2 paid model call with no service name"
+        for line in unpinned_calls(source):
             yield f"{path}:{line}: R7 OpenRouter call with no provider pin (Claude may leave our Anthropic key)"
     for line in silent_excepts(tree, source.split("\n")):
         yield f"{path}:{line}: R6 silent except"
@@ -146,7 +146,8 @@ def main(paths):
     for line in bad:
         print(line)
     if bad:
-        print(f"{len(bad)} finding(s). R2: call the shared OpenRouter client, or write one cost line per paid answer. R4: move the prompt to prompts/<name>.md and read it at start. R6: log the failed item "
+        print(f"{len(bad)} finding(s). R2: call the shared OpenRouter client. "
+              "R4: move the prompt to prompts/<name>.md and read it at start. R6: log the failed item "
               "with a code, or add a one-line reason as a # comment (system standards/code.md).")
     else:
         print(f"house rules R2, R4, R6: {len(paths)} file(s), 0 findings")

@@ -35,36 +35,34 @@ class R4(unittest.TestCase):
 
 
 class R7(unittest.TestCase):
-    CALL = 'URL = "https://openrouter.ai/api/v1/chat/completions"  # cost_line\n'
+    CALL = 'URL = "https://openrouter.ai/api/v1/chat/completions"  # app_headers\n'
 
     def test_call_with_no_pin_fails(self):
         self.assertEqual(len(found("app/llm.py", self.CALL)), 1)
 
     def test_pinned_call_and_marked_line_pass(self):
         self.assertEqual(found("app/llm.py", self.CALL + 'P = {"allow_fallbacks": False}\n'), [])
-        self.assertEqual(found("app/llm.py", self.CALL.replace("# cost_line", "# cost_line R7: GPT only")), [])
-        self.assertEqual(found("app/cost_line.py", self.CALL), [])
+        self.assertEqual(found("app/llm.py", self.CALL.replace("\n", "  # R7: GPT only\n")), [])
 
 
 class R2(unittest.TestCase):
-    CALL = 'import requests\nr = requests.post("https://openrouter.ai/api/v1/chat/completions", json={})  # allow_fallbacks\n'
-
-    def test_own_paid_call_with_no_cost_line_fails(self):
-        self.assertEqual(len(found("web/ui_audit.py", self.CALL)), 1)
-        self.assertEqual(len(found("app/rank.py", 'URL = "https://openrouter.ai/api/alpha/decisions"  # allow_fallbacks\n')), 1)
-        self.assertEqual(len(found("app/client.py", 'BASE = "https://openrouter.ai/api/v1"  # allow_fallbacks\n')), 1)
-
     def test_direct_provider_call_fails(self):
         self.assertEqual(len(found("app/a.py", 'U = "https://api.anthropic.com/v1/messages"\n')), 1)
         self.assertEqual(len(found("app/a.py", "import openai\n")), 1)
-        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/organizations/api_keys"\n'), [])
-        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/messages"  # R2: probe\n'), [])
 
-    def test_a_cost_line_the_key_read_a_reason_and_a_test_pass(self):
-        self.assertEqual(found("web/ui_audit.py", self.CALL + "cost_line.write(r.json(), model=m, key=k)\n"), [])
+    def test_openrouter_call_with_no_service_name_fails(self):
+        self.assertEqual(len(found("app/client.py", 'BASE = "https://openrouter.ai/api/v1"  # allow_fallbacks\n')), 1)
+        call = 'URL = "https://openrouter.ai/api/alpha/decisions"  # allow_fallbacks\n'
+        self.assertEqual(len(found("app/rank.py", call)), 1)
+
+    def test_openrouter_a_read_a_reason_and_a_test_pass(self):
+        call = 'U = "https://openrouter.ai/api/v1/chat/completions"  # allow_fallbacks app_headers\n'
+        self.assertEqual(found("web/ui_audit.py", call), [])
         self.assertEqual(found("core/web.py", 'KEY = "https://openrouter.ai/api/v1/key"\n'), [])
         self.assertEqual(found("core/web.py", 'API = "https://openrouter.ai/api/v1/"  # R2: keys and activity only\n'), [])
-        self.assertEqual(found("tests/test_llm.py", self.CALL), [])
+        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/organizations/api_keys"\n'), [])
+        self.assertEqual(found("app/a.py", 'U = "https://api.anthropic.com/v1/messages"  # R2: probe\n'), [])
+        self.assertEqual(found("tests/test_llm.py", "import openai\n"), [])
 
 
 class R6(unittest.TestCase):
