@@ -38,7 +38,7 @@ BROAD = {"Exception", "BaseException"}
 PAID = re.compile(r"openrouter\.ai/api/(?!v1/key\b)")
 DIRECT = re.compile(r"api\.anthropic\.com/v1/messages|api\.openai\.com/v1/(chat/completions|responses|embeddings)|generativelanguage\.googleapis\.com\S*:(generate|embed)|(import|from) (anthropic|openai)\b")
 PIN_NAMES = re.compile(r"allow_fallbacks|pin_anthropic")
-NAMED = re.compile(r"app_headers|openrouter_client|cost_line")  # cost_line: until all repositories send the name
+NAMED = re.compile(r"app_headers|openrouter_client")
 
 
 def skipped(path):
