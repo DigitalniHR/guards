@@ -17,9 +17,16 @@ class T1(unittest.TestCase):
 
     def test_deleted_with_its_code_passes(self):
         self.assertEqual(codes([("D", "bin/tests/sync.test.py"), ("D", "bin/sync.py")]), [])
-        self.assertEqual(codes([("D", "skills/x/tests/test_flow.py"), ("D", "skills/x/check.py")]), [])
+        flow = [("D", "skills/x/tests/test_flow.py"), ("D", "skills/x/check.py")]
+        self.assertEqual(codes(flow, left=["skills/y/a.py"]), [])  # the whole folder goes
+        names_it = {"skills/x/tests/test_flow.py": ["import check"]}
+        self.assertEqual(codes(flow, removed=names_it, left=["skills/x/b.py"]), [])
         self.assertEqual(codes([("D", "app/test_api.py"), ("D", "app/api.py")]), [])
         self.assertEqual(codes([("D", "bin/tests/cleaning_skills_audit.test.py"), ("D", "skills/cleaning/skills_audit.py")]), [])
+
+    def test_another_deleted_file_of_the_folder_is_no_reason(self):
+        gone = [("D", "bin/tests/sync.test.py"), ("D", "bin/old_report.py")]
+        self.assertEqual(codes(gone, removed={"bin/tests/sync.test.py": ["import sync"]}, left=["bin/sync.py"]), ["T1"])
 
     def test_rename_passes(self):
         self.assertEqual(codes([("R", "tests/new_name.test.py")]), [])

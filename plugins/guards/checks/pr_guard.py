@@ -5,8 +5,9 @@ PR green without a fix: delete, skip or switch off a test. The hard rule "no key
 too, before the merge. Pure diff reading, no model call.
 
 Fails on:
-T1 a deleted test file, unless the same PR deletes the code it tests (a non-test file whose stem is in its stem, or any
-   non-test file of the unit: the folder above its tests/ folder, else its own folder). A rename is no delete.
+T1 a deleted test file, unless the same PR deletes the code it tests: a non-test file whose stem is in its stem, or
+   a non-test file of the unit (the folder above its tests/ folder, else its own folder) that the test names, or the
+   whole unit. Another deleted file of the same folder is no reason. A rename is no delete.
 T2 an added skip or only marker in a test file (pytest/unittest skip, xfail, it.skip, describe.only, xit, t.Skip ...).
    A conditional skip (skipIf, skipUnless, skipif: a tool or OS the runner lacks) passes.
 T3 fewer test lines in a CI workflow than before, or an added `continue-on-error: true`, `|| true`
@@ -77,6 +78,17 @@ def lost_runs(lines, deleted, left):
     return out
 
 
+def tested_code_gone(test, code_gone, text, left):
+    """True when the PR deletes the code of this deleted test: by name, by a mention in the test, or the whole unit."""
+    folder = unit(test) + "/"
+    near = [c for c in code_gone if folder != "/" and c.startswith(folder)]
+    if any(stem(c) in stem(test) for c in code_gone):
+        return True
+    if any(re.search(rf"\b{re.escape(stem(c))}\b", line) for c in near for line in text):
+        return True
+    return bool(near) and not any(p.startswith(folder) for p in left)
+
+
 def runs(lines):
     return [l for l in lines if TEST_CMD.search(l) and not l.strip().startswith("#")]
 
@@ -90,8 +102,7 @@ def check(status, added, removed, left=()):
     for p in deleted:
         if not is_test(p):
             continue
-        u = unit(p)
-        if not any(stem(c) in stem(p) or (u and c.startswith(u + "/")) for c in code_gone):
+        if not tested_code_gone(p, code_gone, removed.get(p, []), left):
             out.append(f"T1 {p}: test file deleted, its code stays")
     for p, lines in added.items():
         if is_test(p):
