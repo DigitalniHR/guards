@@ -15,7 +15,6 @@ const ASKED = [
   ['mcp__DHRcore__create_calendar_event', { send_invitations: true }], ['mcp__claude_ai_Slack__slack_send_message', {}],
   ['mcp__claude_ai_Unipile__execute-request', har('post')], ['mcp__unipile__execute-request', {}],
   ['mcp__publish-toolbox__publish', { post_id: 1, dry_run: false }],
-  ['mcp__claude-code-remote__send_message', { message: 'x', visibility: 'posted_to_shared_channel' }],
   ['mcp__claude-code-remote-mail__send_message', { to: 'a@example.invalid' }],
 ];
 const FREE = [
@@ -23,6 +22,7 @@ const FREE = [
   ['mcp__DHRcore__create_calendar_event', { title: 'x' }], ['mcp__claude_ai_Unipile__execute-request', har('get')],
   ['mcp__publish-toolbox__publish', { post_id: 1 }], ['Read', { file_path: 'a' }],
   ['mcp__claude-code-remote__send_message', { session_id: 's', message: 'done' }], ['mcp__ccd_session_mgmt__send_message', {}],
+  ['mcp__claude-code-remote__send_message', { message: 'x', visibility: 'posted_to_shared_channel' }],
 ];
 test('a step that sends or publishes: a person is asked, and no hook says yes', () => {
   for (const [tool, input] of ASKED) {
