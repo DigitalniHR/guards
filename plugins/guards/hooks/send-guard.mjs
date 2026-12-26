@@ -11,9 +11,14 @@ const SENDS = new RegExp('^(?:' + [
   'publish_linkedin_page_post',
 ].join('|') + ')$');
 
+// Messages between Boss's own Claude sessions stay inside, so no question (Boss, 26 Dec 2026). Exact server names only:
+// a mail or chat connector has a tool of the same name. A post to a shared channel is read by other people: asked.
+const SESSIONS = /^mcp__(?:claude-code-remote|ccd_session_mgmt)__send_message$/;
+
 export function outward(tool, input = {}) {
   const [, server, name] = String(tool).match(/^mcp__(.+?)__(.+)$/) || [];
   if (!name) return null;
+  if (SESSIONS.test(tool) && input.visibility !== 'posted_to_shared_channel') return null;
   if (SENDS.test(name)) return 'sends a message or publishes a post';
   if (name === 'create_calendar_event' && input.send_invitations) return 'sends an invitation';
   if (/publish.toolbox/i.test(server) && /^(?:publish|update_live_post)$/.test(name) && input.dry_run === false) {
