@@ -38,7 +38,7 @@ SCORE = 7  # 16 % of the changes of 13 to 27 Dec 2026
 # this model found the real failure of system#1537 in a blind test, as the larger one did
 MODEL, EFFORT = "claude-sonnet-5-6", "medium"
 STOPS = 3  # the worst ones; the rest are notes
-LIMIT_S, TURNS = 600, 40
+LIMIT_S, TURNS = 480, 40
 DIFF_MAX = 400_000  # characters; a longer diff is cut and the prompt says so
 CONFIG = ".github/risk.json"
 
@@ -165,7 +165,7 @@ def earlier(pr):
     return (CACHE / f"{repo}-{number}.json", CACHE / f"{repo}-{number}.diff") if number and repo else (None, None)
 
 
-def judge(ask, base, found, pr, reply):
+def judge(ask, diff, found, pr, reply):
     """The answer of the second Claude to this diff; it knows its own last round."""
     last, last_diff = earlier(pr)
     stops, before = [], "This is the first round."
@@ -177,7 +177,6 @@ def judge(ask, base, found, pr, reply):
             "Now `blocks` is true only for one of them that is still open, or "
             "for a failure in lines that changed since then. All else is a note."
         )
-    diff = git("diff", "--no-color", "--no-ext-diff", "-M", f"{base}...HEAD")
     with tempfile.TemporaryDirectory() as tmp:
         now = Path(tmp, "change.diff")
         now.write_text(diff[:DIFF_MAX], encoding="utf-8")
@@ -206,10 +205,12 @@ def judge(ask, base, found, pr, reply):
     return answer
 
 
-def fingerprint(lines, extra=""):
-    """The same change after an update from main has the same fingerprint: no second model run for it."""
+def fingerprint(diff, extra=""):
+    """The same change after an update from main has the same fingerprint: no second model run for it. The lines around
+    the change count (a delete that moved behind a guard is a new change), the line numbers do not."""
+    body = [x for x in diff.split("\n") if not x.startswith(("index ", "@@ "))]
     return hashlib.sha256(
-        json.dumps([lines, extra, MODEL, PROMPT.read_text(encoding="utf-8")]).encode()
+        json.dumps([body, extra, MODEL, PROMPT.read_text(encoding="utf-8")]).encode()
     ).hexdigest()[:24]
 
 
@@ -336,13 +337,14 @@ def main(argv, ask=ask):
     except subprocess.CalledProcessError:
         last = git("log", "-1", "--format=%B")
     reply = " ".join(re.findall(r"^Second-check-answer:\s*(.+)$", last, re.M))
-    kept = CACHE / f"{fingerprint(lines, reply)}.json"
+    diff = git("diff", "--no-color", "--no-ext-diff", "-M", f"{base}...HEAD")
+    kept = CACHE / f"{fingerprint(diff, reply)}.json"
     try:
         if kept.exists():
             answer = json.loads(kept.read_text(encoding="utf-8"))
             print("risk check: this change was judged before, the result stands")
         else:
-            answer = judge(ask, base, found, pr, reply)
+            answer = judge(ask, diff, found, pr, reply)
             CACHE.mkdir(parents=True, exist_ok=True)
             kept.write_text(json.dumps(answer), encoding="utf-8")
             for old in CACHE.glob("*"):
