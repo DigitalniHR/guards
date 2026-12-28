@@ -1,0 +1,37 @@
+def signs(lines, critical=()):
+    """Pure. lines: [(path, "+" or "-", text)] of the diff -> (hard, soft): sorted names. critical: patterns of the
+    repository."""
+    live = [
+        (p, s, " ".join(t.split()))
+        for p, s, t in lines
+        if is_code(p) and t.strip() and not t.strip().startswith(COMMENT)
+    ]
+    hard, soft = set(), set()
+    for name, rx in HARD.items():
+        new = Counter(t for _, s, t in live if s == "+" and rx.search(t))
+        old = Counter(t for _, s, t in live if s == "-" and rx.search(t))
+        added, gone = new - old, old - new  # a moved line is no change
+        # a new limit in new code is good; a limit that changed or went away is the risk
+        if gone if name == "money limit" else (added or gone) if name in ("access", "timer") else added:
+            hard.add(name)
+    watch = Counter(s for p, s, _ in live if WATCH.search(p))
+    if watch["-"] >= 10 and watch["-"] >= watch["+"]:
+        hard.add("alarm or check cut down")
+    if any("migrations/" in p and s == "+" for p, s, _ in live):
+        hard.add("migration")
+    n = lambda rx, sign, want: sum(1 for p, s, t in lines if s == sign and want(p) and rx.search(t))  # noqa: E731
+    test = lambda p: bool(TEST.search(p))  # noqa: E731
+    if any(re.search(c, p) for p, _, _ in live for c in critical):
+        soft.add("critical path")
+    if n(ASSERT, "-", test) > n(ASSERT, "+", test) or n(SKIPPED, "+", test) > n(SKIPPED, "-", test):
+        soft.add("test weaker")
+    if n(HIDE, "+", is_code) > n(HIDE, "-", is_code):
+        soft.add("error may be hidden")
+    if n(RETRY, "+", is_code) and n(RETRY, "+", is_code) >= n(RETRY, "-", is_code):
+        soft.add("retry or limit")
+    size = Counter(s for p, s, _ in live if p.endswith(CODE))
+    if abs(size["+"] - size["-"]) >= 1000:
+        soft.add("large")
+    if any(SETUP.search(p) for p, _, _ in lines):
+        soft.add("setup")
+    return sorted(hard), sorted(soft)

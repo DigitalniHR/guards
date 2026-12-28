@@ -1,18 +1,23 @@
 """The one linter check of the changed Python files of a pull request, for every repository (system#1681).
 
 A new file must be clean. A changed file must have no more findings of a rule than it had at the base: old dense code
-stays until it is changed for another reason, but no change may add to it. The setting is ruff.toml next to this file;
-the ruff.toml at the root of the checked repository must equal it (editors and `ruff check` read that copy).
-Usage: python3 -I lint_changed.py <base ref>   (in the root of the checkout). RUFF=<path> uses an installed ruff."""
+stays until it is changed for another reason, but no change may add to it. Complexity is not a ruff rule: it is the
+measure of the Code base report (lizard, system#1836), by function: a new function is at or below LIMIT, an old one
+over LIMIT does not rise; a function that moved or got a new name keeps its old value. The setting is ruff.toml next to
+this file; the ruff.toml at the root of the checked repository must equal it (editors and `ruff check` read that copy).
+Usage: python3 -I lint_changed.py <base ref>   (in the root of the checkout).
+RUFF=<path> uses an installed ruff; lizard must then be installed for this Python."""
 import json
 import os
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 VERSION = "0.17.8"
+LIZARD = "1.26.2"  # the version of skills/officer-cto/scripts/requirements-tools.txt
+LIMIT = 15
 CONFIG = Path(__file__).resolve().parent / "ruff.toml"
 
 
@@ -21,15 +26,17 @@ def git(*args: str) -> str:
 
 
 def changed(base: str):
-    """(path at the base or None, path now) of every added, changed or renamed Python file."""
-    parts = git("diff", "--name-status", "-z", "-M", "--diff-filter=AMR", base, "HEAD").split("\0")
+    """(path at the base or None, path now or None) of every added, changed, renamed or deleted Python file."""
+    parts = git("diff", "--name-status", "-z", "-M", "--diff-filter=AMRD", base, "HEAD").split("\0")
     i = 0
     while i < len(parts) - 1:
         status = parts[i]
         old, new = (parts[i + 1], parts[i + 2]) if status.startswith("R") else (parts[i + 1], parts[i + 1])
         i += 3 if status.startswith("R") else 2
-        if new.endswith(".py"):
-            yield None if status == "A" else old, new
+        was = old if status != "A" and old.endswith(".py") else None
+        now = new if status != "D" and new.endswith(".py") else None
+        if was or now:
+            yield was, now
 
 
 def findings(ruff: str, path: str, source: str) -> list:
@@ -40,12 +47,67 @@ def findings(ruff: str, path: str, source: str) -> list:
     return json.loads(r.stdout)
 
 
+def functions(ref: str, path: str) -> dict:
+    """{name: [(complexity, first line, body without the first line)]} of one version of a file."""
+    import lizard
+    source = git("show", f"{ref}:{path}")
+    lines = source.splitlines()
+    out = defaultdict(list)
+    for f in lizard.analyze_file.analyze_source_code(path, source).function_list:
+        body = tuple(x.strip() for x in lines[f.start_line:f.end_line])
+        out[f.name].append((f.cyclomatic_complexity, f.start_line, body))
+    return out
+
+
+def pair(now: list, before: list):
+    """The functions of one name in one file, at the head and at the base: an equal value pairs first, then the highest.
+    Returns the head ones that are new or rose, each with its old value or None, and the base ones with no partner."""
+    now, before = sorted(now, reverse=True), sorted(before, reverse=True)
+    for f in list(now):
+        same = next((b for b in before if b[0] == f[0]), None)
+        if same:
+            now.remove(f)
+            before.remove(same)
+    risen = [(f, before[i][0] if i < len(before) else None) for i, f in enumerate(now)]
+    return [(f, was) for f, was in risen if was is None or f[0] > was], before[len(now):]
+
+
+def complexity(base: str, files: list) -> list:
+    """(path, line, name, old value or None, value) of every function that the change made too complex."""
+    over, gone = [], []
+    for old, new in files:
+        now = functions("HEAD", new) if new else {}
+        before = functions(base, old) if old else {}
+        for name in set(now) | set(before):
+            risen, left = pair(now.get(name, []), before.get(name, []))
+            over += [(new, name, f, was) for f, was in risen if f[0] > LIMIT]
+            gone += [(name, b) for b in left]
+    bad = []
+    for path, name, (value, line, body), was in over:
+        # moved: the same name left another place with this value or more; renamed: the same body left
+        source = next((g for g in gone if (g[0] == name and g[1][0] >= value) or (body and g[1][2] == body)), None)
+        if source:
+            gone.remove(source)
+        else:
+            bad.append((path, line, name, was, value))
+    return sorted(bad)
+
+
+def report_complexity(base: str, files: list) -> int:
+    found = complexity(base, files)
+    for path, line, name, was, value in found:
+        print(f"::error file={path},line={line}::complexity: {name} {was or 'new'} -> {value}, the limit is {LIMIT}")
+    return len(found)
+
+
 def check(ruff: str, base: str) -> int:
     bad = 0
     if not Path("ruff.toml").is_file() or Path("ruff.toml").read_text() != CONFIG.read_text():
         print("::error file=ruff.toml::ruff.toml must equal plugins/guards/checks/ruff.toml of DigitalniHR/system")
         bad += 1
     files = list(changed(base))
+    bad += report_complexity(base, files)
+    files = [(old, new) for old, new in files if new]
     for old, new in files:
         now = findings(ruff, new, git("show", f"HEAD:{new}"))
         before = Counter(f["code"] for f in findings(ruff, old, git("show", f"{base}:{old}"))) if old else Counter()
@@ -56,7 +118,7 @@ def check(ruff: str, base: str) -> int:
                 for f in now:
                     if f["code"] == code:
                         print(f"  {new}:{f['location']['row']}: {code} {f['message']}")
-    print(f"linter: {len(files)} changed Python files, {bad} failures")
+    print(f"linter: {len(files)} changed Python files, complexity by lizard {LIZARD}, {bad} failures")
     return 1 if bad else 0
 
 
@@ -66,7 +128,8 @@ def main(base: str) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
         pip = [f"{tmp}/bin/pip", "install", "-q", "--disable-pip-version-check"]
-        subprocess.run([*pip, f"ruff=={VERSION}"], check=True)
+        subprocess.run([*pip, f"ruff=={VERSION}", f"lizard=={LIZARD}"], check=True)
+        sys.path.append(f"{tmp}/lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages")
         return check(f"{tmp}/bin/ruff", base)
 
 
