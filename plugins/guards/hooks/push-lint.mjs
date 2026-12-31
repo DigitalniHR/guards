@@ -56,7 +56,8 @@ export function findings(push) {
   const named = push.ref && push.ref !== 'HEAD' && push.ref !== git(root, ['branch', '--show-current']);
   const head = named ? git(root, ['rev-parse', '--verify', '-q', `${push.ref}^{commit}`]) : push.commits ? snapshot(root) : 'HEAD';
   const base = head && git(root, ['merge-base', 'origin/main', head]);
-  if (!base || !git(root, ['diff', '--name-only', base, head, '--', '*.py'])) return '';
+  if (!base || !git(root, ['diff', '--name-only', base, head, '--',
+    '*.py', '*.js', '*.mjs', '*.ts', '*.tsx', '*.php'])) return '';
   const python = ['python3.12', 'python3'].find((p) => spawnSync(p, ['--version']).status === 0);
   if (!python) return '';
   const cache = process.env.LINT_TOOLS || path.join(os.homedir(), '.cache', 'guards-lint');

@@ -5,7 +5,7 @@ The guards of the DigitalniHR system for Claude Code: blocked destructive comman
 - `checks/house_rules.py`: the code rules.
 - `checks/duplicate_rules.py`: the same rule sentence in two agent files fails; findings that are no defect go into `.github/duplicate-rules-ignore.txt` of that repository.
 - `checks/pr_guard.py <base>`: a deleted, skipped or switched-off test (unless the code it tests is deleted too), an added `.env` file or private key fails.
-- `checks/lint_changed.py <base>` with `checks/ruff.toml`: a changed Python file must not gain a finding (unused import or variable, long line); a new function has complexity 15 or less and an old one over 15 does not rise, counted by lizard as in the Code base report (system#1836). The repository holds an equal `ruff.toml` at its root (system#1681).
+- `checks/lint_changed.py <base>` with `checks/ruff.toml`: a changed Python file must not gain a finding (unused import or variable, long line); a new function has complexity 15 or less and an old one over 15 does not rise, counted by lizard over the same languages and files as the Code base report: Python, JavaScript, TypeScript and PHP, no tests and no built or foreign code (system#1836, system#1900). The repository holds an equal `ruff.toml` at its root (system#1681).
 - `checks/risk_check.py <base>` (below), only when the four above passed.
 
 Two checks of a real run, for the CI of every repository:
