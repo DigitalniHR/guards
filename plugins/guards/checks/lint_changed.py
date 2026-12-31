@@ -5,10 +5,12 @@ stays until it is changed for another reason, but no change may add to it. Compl
 measure of the Code base report (lizard, system#1836), by function: a new function is at or below LIMIT, an old one
 over LIMIT does not rise; a function that moved or got a new name keeps its old value. The setting is ruff.toml next to
 this file; the ruff.toml at the root of the checked repository must equal it (editors and `ruff check` read that copy).
-Usage: python3 -I lint_changed.py <base ref>   (in the root of the checkout).
-RUFF=<path> uses an installed ruff; lizard must then be installed for this Python."""
+Usage: python3 -I lint_changed.py <base ref> [head ref]   (in the root of the checkout; head default HEAD).
+RUFF=<path> uses an installed ruff; lizard must then be installed for this Python. LINT_TOOLS=<folder> keeps the two
+tools there for the next run (the hook push-lint.mjs); without it each run installs them in a temporary folder."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,9 +27,9 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
 
 
-def changed(base: str):
+def changed(base: str, head: str = "HEAD"):
     """(path at the base or None, path now or None) of every added, changed, renamed or deleted Python file."""
-    parts = git("diff", "--name-status", "-z", "-M", "--diff-filter=AMRD", base, "HEAD").split("\0")
+    parts = git("diff", "--name-status", "-z", "-M", "--diff-filter=AMRD", base, head).split("\0")
     i = 0
     while i < len(parts) - 1:
         status = parts[i]
@@ -72,11 +74,11 @@ def pair(now: list, before: list):
     return [(f, was) for f, was in risen if was is None or f[0] > was], before[len(now):]
 
 
-def complexity(base: str, files: list) -> list:
+def complexity(base: str, files: list, head: str = "HEAD") -> list:
     """(path, line, name, old value or None, value) of every function that the change made too complex."""
     over, gone = [], []
     for old, new in files:
-        now = functions("HEAD", new) if new else {}
+        now = functions(head, new) if new else {}
         before = functions(base, old) if old else {}
         for name in set(now) | set(before):
             risen, left = pair(now.get(name, []), before.get(name, []))
@@ -93,23 +95,23 @@ def complexity(base: str, files: list) -> list:
     return sorted(bad)
 
 
-def report_complexity(base: str, files: list) -> int:
-    found = complexity(base, files)
+def report_complexity(base: str, files: list, head: str) -> int:
+    found = complexity(base, files, head)
     for path, line, name, was, value in found:
         print(f"::error file={path},line={line}::complexity: {name} {was or 'new'} -> {value}, the limit is {LIMIT}")
     return len(found)
 
 
-def check(ruff: str, base: str) -> int:
+def check(ruff: str, base: str, head: str = "HEAD") -> int:
     bad = 0
     if not Path("ruff.toml").is_file() or Path("ruff.toml").read_text() != CONFIG.read_text():
         print("::error file=ruff.toml::ruff.toml must equal plugins/guards/checks/ruff.toml of DigitalniHR/system")
         bad += 1
-    files = list(changed(base))
-    bad += report_complexity(base, files)
+    files = list(changed(base, head))
+    bad += report_complexity(base, files, head)
     files = [(old, new) for old, new in files if new]
     for old, new in files:
-        now = findings(ruff, new, git("show", f"HEAD:{new}"))
+        now = findings(ruff, new, git("show", f"{head}:{new}"))
         before = Counter(f["code"] for f in findings(ruff, old, git("show", f"{base}:{old}"))) if old else Counter()
         for code, count in sorted(Counter(f["code"] for f in now).items()):
             if count > before[code]:
@@ -122,16 +124,33 @@ def check(ruff: str, base: str) -> int:
     return 1 if bad else 0
 
 
-def main(base: str) -> int:
+def install(folder: str) -> None:
+    subprocess.run([sys.executable, "-m", "venv", folder], check=True)
+    pip = [f"{folder}/bin/python", "-m", "pip", "install", "-q", "--disable-pip-version-check"]
+    subprocess.run([*pip, f"ruff=={VERSION}", f"lizard=={LIZARD}"], check=True)
+
+
+def run_with(folder: str, base: str, head: str) -> int:
+    sys.path.append(f"{folder}/lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages")
+    return check(f"{folder}/bin/ruff", base, head)
+
+
+def main(base: str, head: str = "HEAD") -> int:
     if os.environ.get("RUFF"):
-        return check(os.environ["RUFF"], base)
+        return check(os.environ["RUFF"], base, head)
+    if os.environ.get("LINT_TOOLS"):
+        name = f"ruff-{VERSION}-lizard-{LIZARD}-py{sys.version_info[0]}.{sys.version_info[1]}"
+        kept = Path(os.environ["LINT_TOOLS"]) / name
+        if not (kept / "ready").is_file():
+            shutil.rmtree(kept, ignore_errors=True)
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            install(str(kept))
+            (kept / "ready").touch()
+        return run_with(str(kept), base, head)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
-        pip = [f"{tmp}/bin/pip", "install", "-q", "--disable-pip-version-check"]
-        subprocess.run([*pip, f"ruff=={VERSION}", f"lizard=={LIZARD}"], check=True)
-        sys.path.append(f"{tmp}/lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages")
-        return check(f"{tmp}/bin/ruff", base)
+        install(tmp)
+        return run_with(tmp, base, head)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:3]))

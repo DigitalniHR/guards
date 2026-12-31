@@ -50,6 +50,16 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/output-guard.mjs\""
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/push-lint.mjs\"",
+            "timeout": 90
+          }
+        ]
       }
     ],
     "PermissionRequest": [
